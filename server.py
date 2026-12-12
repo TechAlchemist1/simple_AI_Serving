@@ -23,7 +23,21 @@ server_wide_model_failure = False
 
 @app.route("/serve", methods=["POST"])
 def serve():
-    data = request.get_json()
+    # lets ensure we are getting the correct
+    
+    data = request.get_json(silent=True)
+    
+    if data == None:
+        return "Error: Invalid JSON",400
+    if not isinstance(data,dict):
+        return "Error: JSON is not a map, invalid format",400
+    if "prompt" not in data.keys():
+        return "Error: Prompt key does not exist in JSON",400
+    if not isinstance(data["prompt"], str) or len(data["prompt"].strip()) == 0 :
+        return "Error: Invalid inpute, please input a non empty string",400
+    if len(data["prompt"]) > 4000:
+        return "Error: Prompt is too long", 400
+    
     prompt = data["prompt"]
     response = engine(prompt)
     return response
@@ -88,6 +102,7 @@ def workload_manager():
         tokenizer = AutoTokenizer.from_pretrained(name, padding_side="left")
         model = AutoModelForCausalLM.from_pretrained(name)
     except Exception as e:
+        print(e)
         global server_wide_model_failure
         server_wide_model_failure = True
 
@@ -119,6 +134,7 @@ def workload_manager():
                 model_executer(batch)
             except Exception as e:
                 # go over the jobs set the errors and set to read
+                print(e)
                 for failedB in batch:
                     # set the field to error
                     failedB.batch_failed = True
