@@ -11,8 +11,13 @@ app = Flask(__name__)
 CORS(app, origins=["http://127.0.0.1:5500"])
 
 #GLOABAL VARS
+MAX_QUEUE = 100
+MAX_BATCH = 4
+BATCH_SECONDS = 1.0
+REQUEST_TIMEOUT =(MAX_QUEUE / MAX_BATCH + 1) * BATCH_SECONDS * 1.5
+
 lock = threading.Lock()
-jobs_queue = Queue(maxsize=100)
+jobs_queue = Queue(maxsize=MAX_QUEUE)
 userIP_to_usrId = defaultdict(int)
 user_id,request_id = 0,0
 
@@ -52,7 +57,7 @@ def engine(prompt):
 
     user_id = create_user_id()
     user_job = create_add_job(prompt,user_id)
-    job_finished = user_job.ready.wait(timeout=3.0)
+    job_finished = user_job.ready.wait(timeout=REQUEST_TIMEOUT)
     
     if job_finished == False:
         return "Error: Request took too long", 504
@@ -113,12 +118,13 @@ def workload_manager():
         return
         
     max_wait = 0.4
-    max_size = 4
+    
     while 1:
         # make a new batch based on time and size
         batch = [jobs_queue.get()]
         deadline = time.time() + max_wait
-        while len(batch) < max_size:
+        
+        while len(batch) < MAX_BATCH:
             # add batch while conditions are true exept if we are too big
             # or we run out of time
             remaining = deadline - time.time()
@@ -130,6 +136,7 @@ def workload_manager():
                 break
 
         if len(batch) >= 1:
+            start = time.perf_counter()
             try:
                 model_executer(batch)
             except Exception as e:
@@ -139,6 +146,7 @@ def workload_manager():
                     # set the field to error
                     failedB.batch_failed = True
                     failedB.ready.set()
+            print(f"batch of {len(batch)} took {time.perf_counter() - start:.2f}s")
                 
         
 
