@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Send a request</title>
+  </head>
+  <body>
+    <form id="form">
+      <label for="prompt">Your text:</label>
+      <textarea id="prompt" required></textarea>
+      <button type="submit">Submit</button>
+    </form>
+
+    <pre id="response"></pre>
+
+    <script>
+      const form = document.getElementById("form");
+      const output = document.getElementById("response");
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault(); // Prevent the page from reloading.
+
+        const prompt = document.getElementById("prompt").value;
+        output.textContent = "Loading…";
+
+        try {
+          const response = await fetch("http://127.0.0.1:5000/serve", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ prompt }),
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          output.textContent = await response.text();
+        } catch (error) {
+          output.textContent = `Error: ${error.message}`;
+        }
+      });
+    </script>
+  </body>
+</html>
