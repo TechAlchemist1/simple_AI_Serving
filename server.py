@@ -2,7 +2,6 @@ import threading
 from flask import Flask, request
 from flask_cors import CORS
 from queue import Empty, Full, Queue
-from collections import defaultdict
 import time,job
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from werkzeug.exceptions import TooManyRequests
@@ -13,13 +12,12 @@ CORS(app, origins=["http://127.0.0.1:5500"])
 #GLOABAL VARS
 MAX_QUEUE = 100
 MAX_BATCH = 4
-BATCH_SECONDS = 1.0
+BATCH_SECONDS = 0.8
 REQUEST_TIMEOUT =(MAX_QUEUE / MAX_BATCH + 1) * BATCH_SECONDS * 1.5
 
 lock = threading.Lock()
 jobs_queue = Queue(maxsize=MAX_QUEUE)
-userIP_to_usrId = defaultdict(int)
-user_id,request_id = 0,0
+request_id = 0
 
 tokenizer = None
 server_wide_model_failure = False
@@ -54,9 +52,7 @@ def engine(prompt):
     if server_wide_model_failure:
         return "Error: Cannot load model",503
     
-
-    user_id = create_user_id()
-    user_job = create_add_job(prompt,user_id)
+    user_job = create_add_job(prompt)
     job_finished = user_job.ready.wait(timeout=REQUEST_TIMEOUT)
     
     if job_finished == False:
@@ -69,28 +65,16 @@ def engine(prompt):
     # Individual Model failure 
     if user_job.batch_failed:
         return "Error: Batch has failed",500
+    
     return user_job.response
 
-    
 
-def create_user_id() -> int:
-    with lock:
-        if request.remote_addr in userIP_to_usrId:
-            given_id = userIP_to_usrId[request.remote_addr]
-        else:    
-            global user_id 
-            user_id += 1
-            given_id = user_id
-            userIP_to_usrId[request.remote_addr] = user_id
-    
-        return given_id
-
-def create_add_job(user_prompt,user_id):
+def create_add_job(user_prompt):
     
     with lock:
         global request_id
         request_id += 1
-        user_job = job.job(user_id,user_prompt,request_id)
+        user_job = job.job(user_prompt,request_id)
 
     try:
         jobs_queue.put_nowait(user_job)
@@ -160,6 +144,7 @@ def model_executer(batch):
     new_tokens = outputs[:, inputs["input_ids"].shape[1]:]   # cut off the input columns
     texts = tokenizer.batch_decode(new_tokens, skip_special_tokens=True)
     # now loop over and add the prompts and set them to read
+    
     for jb,txt in zip (batch,texts):
         jb.response = txt
         jb.ready.set()

@@ -1,10 +1,9 @@
 import threading
 class job:
-    def __init__(self,uuid,prompt,rid):
-        self.user_id = uuid
+    def __init__(self,prompt,rid):
         self.prompt = prompt
         self.request_id = rid
-        self.response = None
+        self.response : str|None = None
         self.ready = threading.Event()
         self.batch_failed = False
         
